@@ -314,7 +314,8 @@ function parseV1(bytes) {
 // Per output pixel: index into pool2 of the plane, and s, o. scale 2 decodes the same code at twice the size.
 function buildMaps(PN, leaves, scale) {
   const M = PN * scale, Pm = M / 2;
-  const idx = new Int32Array(M * M), S = new Float32Array(M * M), O = new Float32Array(M * M);
+  // Float64, not Float32: fround(0.8) = 0.80000001 would let a step stretch distances by 0.950000003, not 0.95
+  const idx = new Int32Array(M * M), S = new Float64Array(M * M), O = new Float64Array(M * M);
   for (const [y, x, R, ds, si, oi, dom, iso] of leaves) {
     const s = sLevel(si), o = oi * O_STEP + OP_LO - s * 128, Rs = R * scale;
     const nd = (PN - 2 * R) / ds + 1, dy = Math.floor(dom / nd), dx = dom % nd;
