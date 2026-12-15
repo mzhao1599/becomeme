@@ -15,8 +15,9 @@
 
 export const VERSION = 1;
 export const N = 128;
-// Link rungs (payload chars). Short: the whole link https://maxzhao.us/becomeme/#… stays under 1,900 chars, inside
-// Discord's 2,000-char message cap (the strictest app found; tools/../notes). Full: every split (~4.5-4.8K).
+// Link rungs (payload chars; the link adds 29 for https://maxzhao.us/becomeme/#). Tiny: whole link ≤ 1,000 chars,
+// for Instagram DMs (~1,000) and SMS (~1,600). Short: under 1,900, inside Discord's 2,000. Full: every split (~4.5-4.8K).
+export const TINY_BUDGET = 971;
 export const SHORT_BUDGET = 1870;
 export const ALPHA = 0.25; // morph step weight: x ← (1−ALPHA)·x + ALPHA·W(x)
 const SMAX = 0.8, S_BITS = 5, O_BITS = 7, ISO_BITS = 3;
@@ -316,6 +317,7 @@ function buildMaps(PN, leaves, scale) {
   const M = PN * scale, Pm = M / 2;
   // Float64, not Float32: fround(0.8) = 0.80000001 would let a step stretch distances by 0.950000003, not 0.95
   const idx = new Int32Array(M * M), S = new Float64Array(M * M), O = new Float64Array(M * M);
+  const edge = new Uint8Array(M * M); // 1: first column of a range block (not the image's), 2: first row (deblock)
   for (const [y, x, R, ds, si, oi, dom, iso] of leaves) {
     const s = sLevel(si), o = oi * O_STEP + OP_LO - s * 128, Rs = R * scale;
     const nd = (PN - 2 * R) / ds + 1, dy = Math.floor(dom / nd), dx = dom % nd;
@@ -323,9 +325,10 @@ function buildMaps(PN, leaves, scale) {
     for (let i = 0; i < Rs; i++) for (let j = 0; j < Rs; j++) {
       const src = perm[i * Rs + j], si2 = Math.floor(src / Rs), sj = src % Rs, k = (y * scale + i) * M + x * scale + j;
       idx[k] = (py + si2) * Pm + px + sj; S[k] = s; O[k] = o;
+      edge[k] = (j === 0 && x > 0 ? 1 : 0) | (i === 0 && y > 0 ? 2 : 0);
     }
   }
-  return { M, idx, S, O };
+  return { M, idx, S, O, edge };
 }
 
 export class Decoder {
@@ -398,6 +401,27 @@ export function sharpen(dec2, x, iters = 12) {
   const big = scalePlanes(x, 2);
   for (let i = 0; i < iters; i++) dec2.step(big, 1);
   return big;
+}
+
+// Display-only smoothing across range-block edges (H.264-style loop filter): a small step between two blocks is a
+// seam the code made, so it is filtered; a big step is a real edge in the face and is kept. Never fed back into the
+// morph state. x: planes decoded by dec (same size). Returns new planes.
+export function deblock(dec, x, { A = 96, B = 40, tc = 16 } = {}) { // tuned on half the rig photos, held on the other half
+  return dec.maps.map(({ M, edge }, p) => {
+    const v = Float64Array.from(x[p]);
+    for (const [bit, st] of [[1, 1], [2, M]]) { // vertical edges (step along a row), then horizontal
+      for (let k = 0; k < v.length; k++) {
+        if (!(edge[k] & bit)) continue;
+        const c = bit === 1 ? k % M : (k / M) | 0;
+        if (c < 2 || c + 1 >= M) continue;
+        const p0 = v[k - st], p1 = v[k - 2 * st], q0 = v[k], q1 = v[k + st];
+        if (!(Math.abs(p0 - q0) < A && Math.abs(p1 - p0) < B && Math.abs(q1 - q0) < B)) continue;
+        const d = Math.max(-tc, Math.min(tc, (4 * (q0 - p0) + (p1 - q1)) / 8));
+        v[k - st] = p0 + d; v[k] = q0 - d;
+      }
+    }
+    return v;
+  });
 }
 
 // bilinear resize of planes (start image for the 2× decode)
