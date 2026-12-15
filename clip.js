@@ -1,10 +1,9 @@
 // Share clip: the friend's photo melting into the face, with the address burned in. Same approach as Blockshot's
-// share.js: MP4 (H.264) via WebCodecs + mp4-muxer (MIT, pinned on jsDelivr), else MediaRecorder (MP4 or WebM,
-// real time), else an animated GIF (gif.js).
+// share.js: MP4 (H.264) via WebCodecs + mp4-muxer 5.2.2 (MIT, vendored byte for byte from npm in vendor/, so making a
+// clip sends nothing over the network), else MediaRecorder (MP4 or WebM, real time), else an animated GIF (gif.js).
 import { SITE } from './link.js';
 import { encodeGif } from './gif.js';
 
-const MUXER = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs';
 const FPS = 30, HOLD0 = 0.8, MORPH = 4.6, HOLD1 = 1.6, END = 1.3; // seconds
 const SECONDS = HOLD0 + MORPH + HOLD1 + END;
 const BG = '#14101f', INK = '#fff', ACC = '#ffcf4a', SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -62,7 +61,7 @@ async function pickH264(W, H) {
 }
 
 async function mp4(cfg, p, onProgress) {
-  const { Muxer, ArrayBufferTarget } = await import(MUXER);
+  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.js');
   const muxer = new Muxer({ target: new ArrayBufferTarget(), fastStart: 'in-memory', firstTimestampBehavior: 'offset',
     video: { codec: 'avc', width: cfg.width, height: cfg.height, frameRate: FPS } });
   let err = null;
