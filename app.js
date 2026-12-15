@@ -3,7 +3,7 @@
 //   open  (#<code>): the friend drops any photo and watches it iterate into the face stored in the link
 // Morph state stays as float YCbCr planes the whole time (never read back from 8-bit pixels), so every start
 // really converges to the one fixed point.
-import { Decoder, parse, rgbaToYcc, yccToRgba, scalePlanes, ALPHA, N, LinkError } from './codec.js';
+import { Decoder, parse, rgbaToYcc, yccToRgba, sharpen, ALPHA, N, LinkError } from './codec.js';
 import { payloadFrom, linkFor } from './link.js';
 import { loadPhoto, guessCrop, cropPixels, PhotoError } from './image.js';
 import { saveFile } from './save.js';
@@ -67,7 +67,10 @@ function dropZone(el, onFile) {
 const crop = { img: null, x: 0, y: 0, size: 0 }; // crop square in image pixels
 const cropCanvas = $('crop');
 
-function drawCrop() {
+let cropFrame = 0;
+function drawCrop() { cropFrame ||= requestAnimationFrame(paintCrop); } // at most one repaint per display frame
+function paintCrop() {
+  cropFrame = 0;
   const c = cropCanvas, g = c.getContext('2d'), D = c.width;
   g.fillStyle = '#000'; g.fillRect(0, 0, D, D);
   if (!crop.img) return;
@@ -122,9 +125,13 @@ async function usePhoto(file) {
     $('cropBox').hidden = false; $('result').hidden = true; say(msg, '');
     $('cropBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (e) {
-    say(msg, e instanceof PhotoError ? e.message : 'This photo could not be opened here. Try another one.', true);
-    if (!(e instanceof PhotoError)) console.warn(e);
+    photoFailed(msg, e);
   }
+}
+
+function photoFailed(msg, e) {
+  say(msg, e instanceof PhotoError ? e.message : 'This photo could not be opened here. Try another one.', true);
+  if (!(e instanceof PhotoError)) console.warn(e);
 }
 
 // ---------- make: encode ----------
@@ -211,13 +218,21 @@ $('tryIt').onclick = () => { location.hash = made[made.rung]; };
 const view = $('morph'), vg = view.getContext('2d');
 const M = { dec: null, dec2: null, frames: [], playing: 0, code: '' };
 
+// back to "drop a photo", keeping the link's face
+function resetStage() {
+  cancelAnimationFrame(M.playing); M.frames = [];
+  $('controls').hidden = $('after').hidden = $('clipOut').hidden = true; $('dropHint').hidden = false;
+  vg.fillStyle = '#1d1730'; vg.fillRect(0, 0, view.width, view.height);
+}
+
 function openLink(code) {
   if (code === M.code && M.dec) return;
-  M.code = code; M.dec = M.dec2 = null; M.frames = []; cancelAnimationFrame(M.playing);
-  $('openErr').hidden = true; $('stage').hidden = false; $('after').hidden = true; $('clipOut').hidden = true;
+  M.code = code; M.dec = M.dec2 = null;
+  resetStage();
+  $('openErr').hidden = true; $('stage').hidden = false;
   try {
     const parsed = parse(code);
-    M.dec = new Decoder(parsed); M.parsed = parsed;
+    M.dec = new Decoder(parsed); M.dec2 = new Decoder(parsed, 2);
   } catch (e) {
     $('stage').hidden = true; $('openErr').hidden = false;
     $('openErrText').textContent = e instanceof LinkError ? e.message : 'This link could not be read.';
@@ -225,20 +240,15 @@ function openLink(code) {
     return;
   }
   document.title = 'Someone turned themselves into a link · Become Me';
-  vg.fillStyle = '#1d1730'; vg.fillRect(0, 0, view.width, view.height);
-  $('dropHint').hidden = false; $('controls').hidden = true;
 }
 
 const toCanvas = x => { const c = document.createElement('canvas'); putPlanes(c, x); return c; };
 
 function startFrom(planes) {
   if (!M.dec) return;
-  M.dec2 ||= new Decoder(M.parsed, 2);
   const x = planes.map(p => Float64Array.from(p)), frames = [toCanvas(x)];
   for (let i = 1; i <= FRAMES; i++) frames.push(toCanvas(M.dec.step(x, ALPHA)));
-  const big = scalePlanes(x, 2); // the same code at 256 px, started from the last frame
-  for (let i = 0; i < 12; i++) M.dec2.step(big, 1);
-  frames.push(toCanvas(big));
+  frames.push(toCanvas(sharpen(M.dec2, x)));
   M.frames = frames;
   $('dropHint').hidden = true; $('controls').hidden = false; $('after').hidden = false; $('clipOut').hidden = true;
   $('scrub').max = String(frames.length - 1);
@@ -274,10 +284,7 @@ async function startFromPhoto(file) {
     const c = await loadPhoto(file), sq = await guessCrop(c);
     say(msg, '');
     startFrom(rgbaToYcc(cropPixels(c, sq), N));
-  } catch (e) {
-    say(msg, e instanceof PhotoError ? e.message : 'This photo could not be opened here. Try another one.', true);
-    if (!(e instanceof PhotoError)) console.warn(e);
-  }
+  } catch (e) { photoFailed(msg, e); }
 }
 
 function startFromNoise() {
@@ -293,7 +300,7 @@ $('oSample').onclick = () => startFromPhoto(SAMPLES.trulli);
 dropZone($('stage'), startFromPhoto);
 $('replay').onclick = () => M.frames.length && play();
 $('scrub').addEventListener('input', () => { cancelAnimationFrame(M.playing); view.dataset.state = 'done'; drawFrame(+$('scrub').value); });
-$('again').onclick = () => { cancelAnimationFrame(M.playing); M.frames = []; $('controls').hidden = true; $('after').hidden = true; $('dropHint').hidden = false; vg.fillStyle = '#1d1730'; vg.fillRect(0, 0, view.width, view.height); };
+$('again').onclick = resetStage;
 $('makeOwn').onclick = $('makeOwn2').onclick = () => { history.pushState(null, '', location.pathname + location.search); route(); };
 
 // share clip
@@ -303,8 +310,7 @@ $('clipGo').onclick = async () => {
   go.disabled = true; say(msg, 'Making your clip… 0%');
   try {
     const { makeClip } = await import('./clip.js');
-    const steps = M.frames.map((_, i) => Math.min(i, FRAMES));
-    const blob = await makeClip(M.frames, steps, f => say(msg, `Making your clip… ${Math.round(f * 100)}%`));
+    const blob = await makeClip(M.frames, f => say(msg, `Making your clip… ${Math.round(f * 100)}%`));
     const type = blob.type.split(';')[0], ext = type === 'video/mp4' ? 'mp4' : type === 'image/gif' ? 'gif' : 'webm';
     clipFile = new File([blob], `becomeme.${ext}`, { type });
     const v = $('clipVideo'), im = $('clipGif');

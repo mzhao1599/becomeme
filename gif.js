@@ -46,19 +46,18 @@ function lzw(px, out) {
   out.push(0);
 }
 
-// frames: RGBA arrays (w×h); delay in 1/100 s (one number, or one per frame)
-export function encodeGif(frames, w, h, delay) {
+// frames: RGBA arrays (w×h); delays: one per frame, in 1/100 s
+export function encodeGif(frames, w, h, delays) {
   const out = [], u16 = v => out.push(v & 255, v >> 8);
   out.push(...[...'GIF89a'].map(c => c.charCodeAt(0)));
   u16(w); u16(h); out.push(0xf7, 0, 0); // global colour table of 256
   out.push(...palette());
   out.push(0x21, 0xff, 11, ...[...'NETSCAPE2.0'].map(c => c.charCodeAt(0)), 3, 1, 0, 0, 0); // loop forever
   frames.forEach((f, i) => {
-    out.push(0x21, 0xf9, 4, 0, 0, 0, 0, 0); u16Patch(out, out.length - 4, Array.isArray(delay) ? delay[i] : delay);
+    out.push(0x21, 0xf9, 4, 0); u16(delays[i]); out.push(0, 0);
     out.push(0x2c); u16(0); u16(0); u16(w); u16(h); out.push(0);
     lzw(indices(f, w, h), out);
   });
   out.push(0x3b);
   return new Blob([Uint8Array.from(out)], { type: 'image/gif' });
 }
-function u16Patch(a, at, v) { a[at] = v & 255; a[at + 1] = v >> 8; }

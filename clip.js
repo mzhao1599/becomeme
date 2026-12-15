@@ -18,8 +18,8 @@ function pill(g, s, cx, cy, font, bg, fg, padX, h) {
   text(g, s, cx, cy, font, fg);
 }
 
-// frames: canvases (frame 0 = the start photo, last = the final face); steps: the iteration number of each frame
-function painter(W, H, frames, steps) {
+// frames: canvases, frame i = step i of the morph; the last one redraws the step before it at 2× size
+function painter(W, H, frames) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), s = W / 720, side = Math.round(620 * s), x0 = (W - side) / 2, y0 = Math.round(250 * s);
   const last = frames.length - 1;
@@ -35,7 +35,7 @@ function painter(W, H, frames, steps) {
     g.drawImage(frames[k], x0, y0, side, side);
     if (a > 0 && k < last) { g.globalAlpha = a; g.drawImage(frames[k + 1], x0, y0, side, side); g.globalAlpha = 1; }
     g.restore();
-    const step = steps[Math.round(f)];
+    const step = Math.min(Math.round(f), last - 1);
     text(g, step === 0 ? 'your photo' : `step ${step}`, W / 2, y0 + side + 60 * s, `600 ${38 * s}px ${SANS}`, ACC);
     text(g, 'Each step shrinks distances by at least 5%,', W / 2, y0 + side + 130 * s, `400 ${28 * s}px ${SANS}`, '#cfc8e8');
     text(g, 'so every starting picture ends at the same face.', W / 2, y0 + side + 172 * s, `400 ${28 * s}px ${SANS}`, '#cfc8e8');
@@ -106,28 +106,34 @@ async function recorded(p, onProgress) {
   return new Blob(parts, { type: (rec.mimeType || type).split(';')[0] });
 }
 
-async function gif(frames, steps, onProgress) {
-  const W = 360, H = 640, p = painter(W, H, frames, steps), out = [], g = p.canvas.getContext('2d', { willReadFrequently: true });
+async function gif(frames, onProgress) {
+  const W = 360, H = 640, p = painter(W, H, frames), out = [], delays = [], g = p.canvas.getContext('2d', { willReadFrequently: true });
   const n = Math.round(SECONDS * 10);
-  for (let i = 0; i < n; i++) { p.paint(i / 10); out.push(g.getImageData(0, 0, W, H).data); onProgress(0.8 * (i + 1) / n); await yieldTask(); }
-  const blob = encodeGif(out, W, H, 10);
+  for (let i = 0; i < n; i++) {
+    p.paint(i / 10);
+    const px = g.getImageData(0, 0, W, H).data, prev = out.at(-1);
+    if (prev && px.every((v, k) => v === prev[k])) delays[delays.length - 1] += 10; // a held frame: lengthen the last one
+    else { out.push(px); delays.push(10); }
+    onProgress(0.8 * (i + 1) / n); await yieldTask();
+  }
+  const blob = encodeGif(out, W, H, delays);
   onProgress(1);
   return blob;
 }
 
 // mode: 'auto' (best available), or force 'mp4' | 'recorder' | 'gif' (tests)
-export async function makeClip(frames, steps, onProgress = () => {}, mode = 'auto') {
+export async function makeClip(frames, onProgress = () => {}, mode = 'auto') {
   const W = 720, H = 1280;
   if (mode === 'auto' || mode === 'mp4') {
     const cfg = await pickH264(W, H);
     if (cfg) {
-      try { return await mp4(cfg, painter(W, H, frames, steps), onProgress); }
+      try { return await mp4(cfg, painter(W, H, frames), onProgress); }
       catch (e) { console.warn('clip: H.264 encode failed, trying the next way', e); }
     }
   }
   if ((mode === 'auto' || mode === 'recorder') && globalThis.MediaRecorder && HTMLCanvasElement.prototype.captureStream) {
-    try { return await recorded(painter(W, H, frames, steps), onProgress); }
+    try { return await recorded(painter(W, H, frames), onProgress); }
     catch (e) { console.warn('clip: MediaRecorder failed, making a GIF', e); }
   }
-  return gif(frames, steps, onProgress);
+  return gif(frames, onProgress);
 }

@@ -67,38 +67,37 @@ function quantO(op) {
 // Best quantized (s, o', domain, iso, error) for every R×R range block of img (n×n).
 function searchLevel(img, n, R, dstep, tick) {
   const m = n / 2, P = pool2(img, n), [ndom, nd] = levelDoms(n, R, dstep), h = dstep / 2, q = R * R;
+  // Domains are stored once, unturned; each range block is turned the 8 inverse ways instead (8× less memory
+  // traffic). Candidate c = 8·domain + iso, as in fic.py: dot(r, T_t D) = dot(T_t⁻¹ r, D).
   const perms = isoPerms(R), ncand = ndom * 8;
-  const Dv = new Float64Array(ncand * q), sd = new Float64Array(ncand), sdd = new Float64Array(ncand), tmp = new Float64Array(q);
+  const D = new Float64Array(ndom * q), sdD = new Float64Array(ndom), sddD = new Float64Array(ndom);
   for (let d = 0; d < ndom; d++) {
-    const dy = Math.floor(d / nd) * h, dx = (d % nd) * h;
-    for (let i = 0; i < R; i++) for (let j = 0; j < R; j++) tmp[i * R + j] = P[(dy + i) * m + dx + j];
-    for (let t = 0; t < 8; t++) {
-      const c = d * 8 + t, off = c * q, p = perms[t]; let a = 0, b = 0;
-      for (let k = 0; k < q; k++) { const v = tmp[p[k]]; Dv[off + k] = v; a += v; b += v * v; }
-      sd[c] = a; sdd[c] = b;
-    }
+    const dy = Math.floor(d / nd) * h, dx = (d % nd) * h; let a = 0, b = 0;
+    for (let i = 0; i < R; i++) for (let j = 0; j < R; j++) { const v = P[(dy + i) * m + dx + j]; D[d * q + i * R + j] = v; a += v; b += v * v; }
+    sdD[d] = a; sddD[d] = b;
   }
-  const nr = n / R, cnt = nr * nr, rv = new Float64Array(q);
+  const nr = n / R, cnt = nr * nr, rv = new Float64Array(q), rvT = new Float64Array(8 * q);
   const res = { s: new Int32Array(cnt), o: new Int32Array(cnt), dom: new Int32Array(cnt), iso: new Int32Array(cnt), err: new Float64Array(cnt), ndom };
   for (let r = 0; r < cnt; r++) {
     if (tick && (r & 31) === 0) tick(r / cnt);
     const ry = Math.floor(r / nr) * R, rx = (r % nr) * R; let sr = 0, srr = 0;
     for (let i = 0; i < R; i++) for (let j = 0; j < R; j++) { const v = img[(ry + i) * n + rx + j]; rv[i * R + j] = v; sr += v; srr += v * v; }
+    for (let t = 0; t < 8; t++) { const p = perms[t]; for (let k = 0; k < q; k++) rvT[t * q + p[k]] = rv[k]; }
     let bE = Infinity, bc = 0, bs = S_ZERO, bo = 0;
     const vr = srr - sr * sr / q;
     for (let c = 0; c < ncand; c++) {
-      const off = c * q; let srd = 0;
-      for (let k = 0; k < q; k++) srd += rv[k] * Dv[off + k];
-      const den = q * sdd[c] - sd[c] * sd[c];
-      let s = den > 1e-9 ? (q * srd - sr * sd[c]) / den : 0;
+      const d = c >> 3, off = d * q, toff = (c & 7) * q, sdc = sdD[d], sddc = sddD[d]; let srd = 0;
+      for (let k = 0; k < q; k++) srd += rvT[toff + k] * D[off + k];
+      const den = q * sddc - sdc * sdc;
+      let s = den > 1e-9 ? (q * srd - sr * sdc) / den : 0;
       s = s < -SMAX ? -SMAX : s > SMAX ? SMAX : s;
       // exact pruning: the best error over continuous s (|s| ≤ 0.8) and o is a lower bound of the quantized error
-      if (vr - 2 * s * (srd - sr * sd[c] / q) + s * s * den / q >= bE) continue;
+      if (vr - 2 * s * (srd - sr * sdc / q) + s * s * den / q >= bE) continue;
       const si = Math.round((s + SMAX) / S_STEP), sq = sLevel(si);
-      let oi = Math.round(((sr - sq * sd[c]) / q + sq * 128 - OP_LO) / O_STEP); // quantO, inlined (hot loop)
+      let oi = Math.round(((sr - sq * sdc) / q + sq * 128 - OP_LO) / O_STEP); // quantO, inlined (hot loop)
       oi = oi < 0 ? 0 : oi > O_MAX ? O_MAX : oi;
       const oq = oi * O_STEP + OP_LO - sq * 128;
-      const E = srr + sq * sq * sdd[c] + q * oq * oq - 2 * sq * srd - 2 * oq * sr + 2 * sq * oq * sd[c];
+      const E = srr + sq * sq * sddc + q * oq * oq - 2 * sq * srd - 2 * oq * sr + 2 * sq * oq * sdc;
       if (E < bE) { bE = E; bc = c; bs = si; bo = oi; }
     }
     // flat option (s = 0, no domain bits), preferred when nearly as good
@@ -334,7 +333,6 @@ export class Decoder {
     this.maps = planes.map(({ PN, leaves }) => buildMaps(PN, leaves, scale));
     this.pools = this.maps.map(m => new Float64Array((m.M / 2) ** 2));
   }
-  sizes() { return this.maps.map(m => m.M); }
   // one step of x ← (1−a)·x + a·W(x), in place on the planes (a = 1: the plain map W)
   step(x, a = ALPHA) {
     this.maps.forEach(({ M, idx, S, O }, p) => {
@@ -391,6 +389,13 @@ export function yccToRgba(x, out) {
     out[4 * k] = Y + 1.402 * r; out[4 * k + 1] = Y - 0.344136 * b - 0.714136 * r; out[4 * k + 2] = Y + 1.772 * b; out[4 * k + 3] = 255;
   }
   return out;
+}
+
+// The final frame: the same code decoded at 2× size (Y 256, chroma 64), started from x upscaled. dec2 = new Decoder(code, 2)
+export function sharpen(dec2, x, iters = 12) {
+  const big = scalePlanes(x, 2);
+  for (let i = 0; i < iters; i++) dec2.step(big, 1);
+  return big;
 }
 
 // bilinear resize of planes (start image for the 2× decode)
