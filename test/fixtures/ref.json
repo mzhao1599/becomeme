@@ -1,0 +1,142 @@
+{
+ "bird": {
+  "full": {
+   "chars": 4776,
+   "psnr_Y": 27.781
+  },
+  "short": {
+   "chars": 1862,
+   "psnr_Y": 22.592
+  }
+ },
+ "car": {
+  "full": {
+   "chars": 4771,
+   "psnr_Y": 28.414
+  },
+  "short": {
+   "chars": 1859,
+   "psnr_Y": 26.012
+  }
+ },
+ "church": {
+  "full": {
+   "chars": 4776,
+   "psnr_Y": 27.981
+  },
+  "short": {
+   "chars": 1866,
+   "psnr_Y": 25.087
+  }
+ },
+ "dog": {
+  "full": {
+   "chars": 4776,
+   "psnr_Y": 32.807
+  },
+  "short": {
+   "chars": 1860,
+   "psnr_Y": 28.232
+  },
+  "kill_6KB": {
+   "chars": 4776,
+   "psnr_Y": 32.81
+  }
+ },
+ "food": {
+  "full": {
+   "chars": 4776,
+   "psnr_Y": 24.576
+  },
+  "short": {
+   "chars": 1863,
+   "psnr_Y": 19.335
+  },
+  "kill_6KB": {
+   "chars": 4776,
+   "psnr_Y": 24.58
+  }
+ },
+ "house": {
+  "full": {
+   "chars": 4774,
+   "psnr_Y": 30.172
+  },
+  "short": {
+   "chars": 1870,
+   "psnr_Y": 28.92
+  }
+ },
+ "huge-house": {
+  "full": {
+   "chars": 4772,
+   "psnr_Y": 30.346
+  },
+  "short": {
+   "chars": 1870,
+   "psnr_Y": 29.038
+  }
+ },
+ "lowlight-car": {
+  "full": {
+   "chars": 4682,
+   "psnr_Y": 40.036
+  },
+  "short": {
+   "chars": 1862,
+   "psnr_Y": 37.806
+  },
+  "kill_6KB": {
+   "chars": 4682,
+   "psnr_Y": 40.04
+  }
+ },
+ "portrait3": {
+  "full": {
+   "chars": 4466,
+   "psnr_Y": 30.439
+  },
+  "short": {
+   "chars": 1864,
+   "psnr_Y": 29.103
+  },
+  "kill_6KB": {
+   "chars": 4466,
+   "psnr_Y": 30.44
+  }
+ },
+ "statue": {
+  "full": {
+   "chars": 4730,
+   "psnr_Y": 31.101
+  },
+  "short": {
+   "chars": 1864,
+   "psnr_Y": 29.846
+  },
+  "kill_6KB": {
+   "chars": 4730,
+   "psnr_Y": 31.1
+  }
+ },
+ "tiny-dog": {
+  "full": {
+   "chars": 4776,
+   "psnr_Y": 31.476
+  },
+  "short": {
+   "chars": 1864,
+   "psnr_Y": 27.485
+  }
+ },
+ "transparent-statue": {
+  "full": {
+   "chars": 3346,
+   "psnr_Y": 33.704
+  },
+  "short": {
+   "chars": 1868,
+   "psnr_Y": 32.308
+  }
+ }
+}
