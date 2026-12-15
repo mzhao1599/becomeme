@@ -203,9 +203,9 @@ function showRung(rung) {
   $('linkLen').textContent = `${fmt(url.length)} characters`;
   for (const b of document.querySelectorAll('[data-rung]')) b.setAttribute('aria-pressed', String(b.dataset.rung === rung));
   $('rungNote').textContent = {
-    tiny: 'Tiny link: 1,000 characters or less, for Instagram DMs and text messages, which cut longer links. The face is blockier.',
-    short: 'Short link: under 1,900 characters, inside Discord\'s 2,000. Instagram DMs (about 1,000) and text messages may cut it: use Tiny there.',
-    full: 'Sharp link: more detail, but about 4,700 characters: too long for Discord, and untested in most chat apps. Email is the safest place for it.',
+    tiny: 'Tiny link: 1,000 characters or less, for apps that may cut longer links (Instagram DMs and text messages may). The face is blockier.',
+    short: 'Short link: under 1,900 characters, inside Discord\'s 2,000. Instagram DMs and text messages may cut it: try Tiny there.',
+    full: 'Sharp link: more detail, but too long for Discord, and not tested in other chat apps.',
   }[rung];
   const dec = new Decoder(code), fp = dec.fixedPoint(40);
   planesToCanvas(fp, $('preview'));

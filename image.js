@@ -29,7 +29,10 @@ async function decode(blob) {
   const k = w && h ? MAX / Math.max(w, h) : 1;
   if (k < 1) {
     try {
-      return await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' });
+      const b = await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' });
+      // an engine that ignores the resize, or resizes before turning the photo upright, gets the plain path below
+      if (Math.max(b.width, b.height) <= MAX + 1 && Math.abs(b.width / b.height - w / h) < 0.02 * (w / h)) return b;
+      b.close();
     } catch {}
   }
   try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch {}

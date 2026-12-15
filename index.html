@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Become Me: turn your face into a link</title>
-<meta name="description" content="Your face, compressed into a fractal code that fits in a link. A friend drops in any photo and watches it turn into you. The photo never leaves your phone.">
+<meta name="description" content="Your face, compressed into a fractal code that fits in a link. A friend drops in any photo and watches it turn into you. The photo never leaves your device.">
 <!-- Social card. Crawlers don't run JS and never see the #fragment, so every link (with a face or not) previews with
      this generic card. og.png is a real morph strip of a public-domain statue; tools/release.mjs copies it to the root. -->
 <meta property="og:type" content="website">
@@ -235,7 +235,7 @@ footer a { color: inherit; }
 // Versioned module URLs: bump VERSION on every deploy. Every module in MODULES loads as name.js?v=VERSION through
 // the import map, so a page never mixes files from two deploys. tools/release.mjs sets RELEASE = true in
 // dist/index.html: a release keeps every file under r/<VERSION>/, so relative imports stay inside one deploy by path.
-const VERSION = '2026-12-14.3';
+const VERSION = '2026-12-14.4';
 const RELEASE = false;
 const MODULES = ['app', 'codec', 'link', 'image', 'save', 'clip', 'gif', 'demo'];
 function oops(err) {

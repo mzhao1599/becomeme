@@ -188,7 +188,7 @@ const mangled = {
   fbclid_before_hash: url.replace('/#', '/?fbclid=IwAR0abc#'),
   slack: '<' + url + '|my face>', markdown_link: '[me](' + url + ')', quoted: '"' + url + '".',
   email_qp_wrap: url.match(/.{1,76}/g).join('=\r\n'), smart_dash: url.replace(/--/g, '\u2014'), upper_host: url.replace('maxzhao', 'MAXZHAO'),
-  two_links: url + ' and also https://example.com/#abc', html_entity: url.replace(/_/g, '&#95;'),
+  two_links: url + ' and also https://example.com/#abc', hash_lost: url.replace('/#', '/'), hash_lost_text_after: url.replace('/#', '/') + ' lol', html_entity: url.replace(/_/g, '&#95;'),
   sharp_wrapped_then_text: linkFor(codes.statue.full).replace(/(.{64})/g, '$1\n') + ' see ya',
 };
 result.links = {};

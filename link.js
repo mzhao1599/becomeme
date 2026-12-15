@@ -23,7 +23,8 @@ export function payloadFrom(text) {
     .replace(/=\r?\n/g, '')                              // quoted-printable soft line breaks (email)
     .replace(/[\u00AD\u200B-\u200F\u2060\uFEFF\\]/g, '') // zero-width chars, markdown escapes
     .replace(/\u2014/g, '--');                       // "smart punctuation" turns -- into an em dash
-  const starts = [...s.matchAll(/becomeme\/?[^#\s]{0,300}#/gi)].map(m => m.index + m[0].length);
+  // after becomeme…# (the link), or right after becomeme/ when an app dropped the '#'
+  const starts = [...s.matchAll(/becomeme\/?(?:[^#\s]{0,300}#)?/gi)].map(m => m.index + m[0].length);
   if (!starts.length) { const h = s.indexOf('#'); starts.push(h >= 0 ? h + 1 : 0); }
   let fallback = '';
   for (const at of starts) {
