@@ -3,10 +3,11 @@
 //   open  (#<code>): the friend drops any photo and watches it iterate into the face stored in the link
 // Morph state stays as float YCbCr planes the whole time (never read back from 8-bit pixels), so every start
 // really converges to the one fixed point.
-import { Decoder, parse, rgbaToYcc, yccToRgba, sharpen, ALPHA, N, LinkError } from './codec.js';
+import { Decoder, parse, rgbaToYcc, yccToRgba, sharpen, deblock, ALPHA, N, LinkError } from './codec.js';
 import { payloadFrom, linkFor } from './link.js';
 import { loadPhoto, guessCrop, cropPixels, PhotoError } from './image.js';
 import { saveFile } from './save.js';
+import { startDemo } from './demo.js';
 
 const $ = id => document.getElementById(id);
 const FRAMES = 40; // morph steps shown; then one 2× decode of the same code for the final frame
@@ -15,14 +16,25 @@ const SAMPLES = { statue: sample('statue'), hupa: sample('hupa'), bulldog: sampl
 const fmt = n => n.toLocaleString('en-US');
 const say = (el, t, bad = false) => { el.textContent = t; el.classList.toggle('bad', bad); };
 const coarse = matchMedia('(pointer: coarse)').matches;
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const into = el => el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
 
 // ---------- routing ----------
 function route() {
   const code = payloadFrom(location.hash);
   $('make').hidden = !!code; $('open').hidden = !code;
   document.body.dataset.screen = code ? 'open' : 'make';
-  if (code) openLink(code); else document.title = 'Become Me: turn your face into a link';
+  if (code) openLink(code); else { document.title = 'Become Me: turn your face into a link'; showDemo(); }
   scrollTo(0, 0);
+}
+
+// the looping demo at the top of the make screen (started the first time that screen shows, after it has drawn)
+let demo = null;
+function showDemo() {
+  if (demo) { demo.then(d => d?.sync()); return; }
+  demo = new Promise(r => requestAnimationFrame(() => setTimeout(r)))
+    .then(() => startDemo($('demo'), $('demoToggle'), SAMPLES.trulli, () => !$('make').hidden))
+    .catch(e => { console.warn('demo', e); return null; });
 }
 addEventListener('hashchange', route);
 
@@ -111,6 +123,15 @@ function syncZoom() { $('zoom').value = String(Math.log2(Math.min(crop.img.width
     e.preventDefault(); const r = cropCanvas.getBoundingClientRect();
     zoomAt(Math.exp(-e.deltaY / 400), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   }, { passive: false });
+  cropCanvas.addEventListener('keydown', e => { // arrows move the photo, + and − zoom (Shift: bigger steps)
+    if (!crop.img) return;
+    const step = crop.size * (e.shiftKey ? 0.1 : 0.02), mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (mv) { crop.x -= mv[0] * step; crop.y -= mv[1] * step; clampCrop(); drawCrop(); }
+    else if (e.key === '+' || e.key === '=') zoomAt(e.shiftKey ? 1.25 : 1.06);
+    else if (e.key === '-' || e.key === '_') zoomAt(e.shiftKey ? 1 / 1.25 : 1 / 1.06);
+    else return;
+    e.preventDefault();
+  });
   $('zoom').addEventListener('input', () => {
     const want = Math.min(crop.img.width, crop.img.height) / 2 ** +$('zoom').value;
     zoomAt(crop.size / want);
@@ -125,7 +146,7 @@ async function usePhoto(file) {
     Object.assign(crop, await guessCrop(crop.img));
     clampCrop(); syncZoom(); drawCrop();
     $('cropBox').hidden = false; $('result').hidden = true; say(msg, '');
-    $('cropBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    into($('cropBox'));
   } catch (e) {
     photoFailed(msg, e);
   }
@@ -154,7 +175,7 @@ function encodeInWorker(ycc, onProgress) {
   });
 }
 
-const made = { full: '', short: '', rung: 'short' };
+const made = { full: '', short: '', tiny: '', rung: 'short' };
 async function makeLink() {
   const go = $('makeGo'), bar = $('encBar'), fill = bar.firstElementChild, msg = $('makeMsg');
   if (!crop.img || go.disabled) return;
@@ -166,11 +187,11 @@ async function makeLink() {
     const r = await encodeInWorker(ycc, f => { fill.style.width = (f * 100).toFixed(1) + '%'; say(msg, `Turning your face into a fractal code… ${Math.round(f * 100)}%`); });
     const secs = (performance.now() - t0) / 1000;
     performance.measure('becomeme:encode', { start: t0, detail: { worker_ms: r.ms } });
-    Object.assign(made, { full: r.full, short: r.short });
+    Object.assign(made, { full: r.full, short: r.short, tiny: r.tiny });
     say(msg, `Done in ${secs.toFixed(1)} s.`);
     showRung(made.rung);
     $('result').hidden = false;
-    $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    into($('result'));
   } catch (e) {
     console.warn(e); say(msg, 'Something went wrong making the code: ' + (e.message || e), true);
   } finally { go.disabled = false; bar.hidden = true; }
@@ -182,9 +203,11 @@ function showRung(rung) {
   $('link').value = url;
   $('linkLen').textContent = `${fmt(url.length)} characters`;
   for (const b of document.querySelectorAll('[data-rung]')) b.setAttribute('aria-pressed', String(b.dataset.rung === rung));
-  $('rungNote').textContent = rung === 'short'
-    ? 'Short link: under 1,900 characters, so it fits every chat app limit we found, including Discord\'s 2,000.'
-    : 'Sharp link: more detail, but too long for Discord and may not survive WhatsApp. Use it in email or iMessage.';
+  $('rungNote').textContent = {
+    tiny: 'Tiny link: 1,000 characters or less, for Instagram DMs and text messages, which cut longer links. The face is blockier.',
+    short: 'Short link: under 1,900 characters, inside Discord\'s 2,000. Instagram DMs (about 1,000) and text messages may cut it: use Tiny there.',
+    full: 'Sharp link: more detail, but about 4,700 characters: too long for Discord, and untested in most chat apps. Email is the safest place for it.',
+  }[rung];
   const dec = new Decoder(code), fp = dec.fixedPoint(40);
   putPlanes($('preview'), fp);
   $('copyMsg').textContent = '';
@@ -249,7 +272,7 @@ function startFrom(planes) {
   if (!M.dec) return;
   const x = planes.map(p => Float64Array.from(p)), frames = [toCanvas(x)];
   for (let i = 1; i <= FRAMES; i++) frames.push(toCanvas(M.dec.step(x, ALPHA)));
-  frames.push(toCanvas(sharpen(M.dec2, x)));
+  frames.push(toCanvas(deblock(M.dec2, sharpen(M.dec2, x)))); // display only: x stays the morph state
   M.frames = frames;
   $('dropHint').hidden = true; $('controls').hidden = false; $('after').hidden = false; $('clipOut').hidden = true;
   $('scrub').max = String(frames.length - 1);
@@ -264,11 +287,14 @@ function drawFrame(f) {
   const i = Math.round(f), last = M.frames.length - 1;
   $('scrub').value = String(f);
   $('iter').textContent = i === 0 ? 'Your photo (step 0)' : i === last ? `Step ${FRAMES}: the face, drawn again at 2× size` : `Step ${i} of ${FRAMES}`;
+  if (i === last) $('iterLive').textContent = 'Done: your photo has become the face in the link.'; // one announcement, not one per step
 }
 
 function play() {
   cancelAnimationFrame(M.playing);
   const t0 = performance.now(), hold = 600, per = 115, last = M.frames.length - 1;
+  $('iterLive').textContent = '';
+  if (reducedMotion()) { drawFrame(last); view.dataset.state = 'done'; return; } // the slider still steps through it
   view.dataset.state = 'playing';
   const tick = now => {
     const f = Math.max(0, Math.min(last, (now - t0 - hold) / per));
@@ -329,7 +355,8 @@ $('clipGo').onclick = async () => {
 $('clipSave').onclick = async () => {
   if (!clipFile) return;
   if (navigator.canShare?.({ files: [clipFile] })) {
-    try { await navigator.share({ files: [clipFile], text: 'A photo turning into a face stored in a link: https://maxzhao.us/becomeme/' }); return; }
+    // the file alone: some apps (WhatsApp, Instagram) drop the file when text comes with it; the address is in the clip
+    try { await navigator.share({ files: [clipFile] }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   saveFile(clipFile, clipFile.name);

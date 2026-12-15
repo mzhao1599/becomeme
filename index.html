@@ -21,7 +21,7 @@
 <meta name="twitter:description" content="Drop in any photo and watch it become them. The face is a fractal code stored in the link itself.">
 <meta name="twitter:image" content="https://maxzhao.us/becomeme/og.png">
 <style>
-:root { --ink: #1b1530; --soft: #5f5878; --line: #ddd7ec; --bg: #f6f3fb; --card: #fff; --acc: #6b3fd4; --acc2: #5530b0; --warm: #ffcf4a; --bad: #b3261e; }
+:root { --ink: #1b1530; --soft: #5f5878; --line: #ddd7ec; --bg: #f6f3fb; --card: #fff; --acc: #6b3fd4; --acc2: #5530b0; --warm: #ffcf4a; --bad: #b3261e; --edge: #857d9f; } /* --edge: 3.9:1 on white, for controls */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
@@ -33,7 +33,7 @@ h1 { font-size: clamp(1.6rem, 5vw, 2.4rem); line-height: 1.12; margin: 10px 0 6p
 .lead { margin: 0 0 14px; color: var(--soft); font-size: 1.05rem; max-width: 40em; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 12px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-button { font: inherit; font-weight: 600; border-radius: 12px; padding: 11px 16px; min-height: 44px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+button { font: inherit; font-weight: 600; border-radius: 12px; padding: 11px 16px; min-height: 44px; border: 1px solid var(--edge); background: #fff; color: var(--ink); cursor: pointer; }
 button.go { background: var(--acc); border-color: var(--acc); color: #fff; }
 button.go:active { background: var(--acc2); }
 button:disabled { opacity: .55; cursor: default; }
@@ -44,6 +44,15 @@ button[aria-pressed=true] { border-color: var(--acc); box-shadow: inset 0 0 0 1p
 .private { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; background: #ecf7ef; color: #1f4d2c; font-size: .93rem; }
 #cropWrap { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 #crop { width: 100%; max-width: 360px; aspect-ratio: 1; border-radius: 14px; touch-action: none; cursor: grab; background: #000; display: block; }
+#crop:focus-visible, #demo:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hero { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "demo title" "lead lead"; gap: 12px 14px; align-items: center; margin: 8px 0 14px; }
+.hero h1 { grid-area: title; margin: 0; }
+.hero .lead { grid-area: lead; margin: 0; }
+.demo { grid-area: demo; position: relative; margin: 0; }
+@media (min-width: 521px) { .hero { grid-template-areas: "demo title" "demo lead"; align-items: end; } .hero .lead { align-self: start; } }
+#demo { width: 132px; height: 132px; border-radius: 16px; background: #1d1730; display: block; }
+#demoToggle { position: absolute; right: 6px; bottom: 6px; min-height: 28px; padding: 3px 10px; font-size: .78rem; border-radius: 999px; background: rgba(20, 16, 31, .72); color: #fff; border-color: rgba(255,255,255,.5); }
 .zoom { display: flex; align-items: center; gap: 8px; max-width: 360px; color: var(--soft); font-size: .9rem; }
 .zoom input { flex: 1; }
 .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 10px; }
@@ -52,7 +61,7 @@ button[aria-pressed=true] { border-color: var(--acc); box-shadow: inset 0 0 0 1p
 .msg.bad { color: var(--bad); }
 #resultGrid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 #preview { width: 160px; height: 160px; border-radius: 14px; image-rendering: auto; background: #000; }
-#link { width: 100%; font: .85rem/1.3 ui-monospace, Menlo, monospace; padding: 10px; border: 1px solid var(--line); border-radius: 10px; height: 4.2em; resize: none; color: var(--soft); background: var(--bg); word-break: break-all; }
+#link { width: 100%; font: .85rem/1.3 ui-monospace, Menlo, monospace; padding: 10px; border: 1px solid var(--edge); border-radius: 10px; height: 4.2em; resize: none; color: var(--soft); background: var(--bg); word-break: break-all; }
 .note { color: var(--soft); font-size: .9rem; margin: 6px 0 0; }
 /* open screen */
 #stage { position: relative; width: 100%; max-width: 520px; aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: #1d1730; }
@@ -62,7 +71,7 @@ button[aria-pressed=true] { border-color: var(--acc); box-shadow: inset 0 0 0 1p
 #dropHint[hidden] { display: none; }
 #dropHint p { margin: 0 0 6px; font-size: 1.05rem; color: #e6e0f7; }
 #dropHint .row { justify-content: center; }
-#dropHint button { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.3); }
+#dropHint button { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.5); }
 #dropHint button.go { background: var(--warm); color: #1b1300; border-color: var(--warm); }
 #controls { max-width: 520px; margin-top: 10px; }
 #scrub { width: 100%; }
@@ -74,13 +83,15 @@ summary { cursor: pointer; font-weight: 600; }
 details p { margin: 8px 0; }
 .err { border-color: #f1c4c0; background: #fff6f5; }
 .paste { display: flex; gap: 8px; margin-top: 8px; }
-.paste input { flex: 1; min-width: 0; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.paste input { flex: 1; min-width: 0; font: inherit; padding: 10px; border: 1px solid var(--edge); border-radius: 10px; }
 dialog { border: 0; border-radius: 16px; padding: 14px; max-width: 520px; width: calc(100% - 24px); }
 dialog::backdrop { background: rgba(10, 5, 25, .55); }
 #camVideo { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #000; }
 footer { max-width: 980px; margin: 0 auto; color: var(--soft); font-size: .8rem; padding: 0 16px 28px; }
 footer a { color: inherit; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 @media (min-width: 860px) {
+  #demo { width: 200px; height: 200px; }
   #cropWrap { grid-template-columns: 360px minmax(0, 1fr); align-items: start; }
   #resultGrid { grid-template-columns: 160px minmax(0, 1fr); }
   #openGrid { display: grid; grid-template-columns: 520px minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -91,8 +102,14 @@ footer a { color: inherit; }
 <header><a class="brand" href="?"><span>Become</span> Me</a></header>
 <main>
   <section id="make">
-    <h1>Turn your face into a link.</h1>
-    <p class="lead">Your face becomes a fractal code small enough to live inside a link. Anyone who opens it can drop in any photo and watch it turn into you.</p>
+    <div class="hero">
+      <figure class="demo">
+        <canvas id="demo" width="256" height="256" role="img" aria-label="Demo: a photo of a house turning, step by step, into a statue's face that is stored in a link"></canvas>
+        <button id="demoToggle" hidden>Pause</button>
+      </figure>
+      <h1>Turn your face into a link.</h1>
+      <p class="lead">Your face becomes a fractal code small enough to live inside a link. Anyone who opens it can drop in any photo and watch it turn into you.</p>
+    </div>
     <div class="card">
       <div class="row">
         <button id="selfie" class="go">Take a selfie</button>
@@ -103,13 +120,13 @@ footer a { color: inherit; }
         <button data-sample="hupa" aria-label="Sample: portrait from 1923"><img src="./samples/hupa.jpg" alt=""></button>
         <button data-sample="bulldog" aria-label="Sample: bulldog"><img src="./samples/bulldog.jpg" alt=""></button>
       </div>
-      <p class="private">Your photo never leaves your phone. The code is made right here, and your face lives only in the link.</p>
+      <p class="private">Your photo never leaves your device. The code is made right here, and your face lives only in the link.</p>
       <p id="makeMsg" class="msg" role="status"></p>
     </div>
     <div id="cropBox" class="card" hidden>
       <div id="cropWrap">
         <div>
-          <canvas id="crop" width="720" height="720" aria-label="Your photo. Drag to move, pinch or scroll to zoom."></canvas>
+          <canvas id="crop" width="720" height="720" tabindex="0" aria-label="Your photo. Drag or use the arrow keys to move it; pinch, scroll or press plus and minus to zoom."></canvas>
           <label class="zoom">Zoom <input id="zoom" type="range" min="0" max="3" step="0.01" value="0"></label>
         </div>
         <div>
@@ -124,12 +141,13 @@ footer a { color: inherit; }
         <div><canvas id="preview" width="128" height="128" aria-label="The face your link holds"></canvas><p class="note">What the link holds</p></div>
         <div>
           <div class="row" role="group" aria-label="Link size">
+            <button data-rung="tiny" aria-pressed="false">Tiny link</button>
             <button data-rung="short" aria-pressed="true">Short link</button>
             <button data-rung="full" aria-pressed="false">Sharp link</button>
           </div>
           <p id="rungNote" class="note"></p>
           <textarea id="link" readonly aria-label="Your link"></textarea>
-          <p class="note"><b id="linkLen"></b> — that's your whole face. No server stores it.</p>
+          <p class="note"><b id="linkLen"></b> — that's your whole face. We never see it; whoever carries the link (your chat app) does.</p>
           <div class="row" style="margin-top:8px">
             <button id="copy" class="go">Copy link</button>
             <button id="share">Share…</button>
@@ -163,7 +181,7 @@ footer a { color: inherit; }
         <div id="controls" hidden>
           <input id="scrub" type="range" min="0" max="41" step="0.01" value="0" aria-label="Scrub through the steps">
           <div class="row" style="justify-content:space-between">
-            <span id="iter" role="status"></span>
+            <span id="iter"></span><span id="iterLive" class="sr" role="status"></span>
             <span class="row"><button id="replay">Replay</button><button id="again">Another photo</button></span>
           </div>
         </div>
@@ -185,14 +203,14 @@ footer a { color: inherit; }
           <p><b>No pixels in the link.</b> The face is cut into small squares (4 to 16 pixels). For each square the link stores a short recipe: take a patch twice as big from somewhere else in the face, shrink it to half size, maybe turn or flip it, then lower its contrast (at most 0.8×) and shift its brightness. That is fractal compression: a short link holds about 450 of these recipes, a sharp one about 1,150.</p>
           <p><b>Why any photo ends as the face.</b> Doing every recipe at once is a map W from pictures to pictures. Shrinking, turning and clipping never push two pictures apart, and the contrast limit pulls them together, so after W any two pictures are at most 80% as far apart as before (measured by their biggest pixel difference). The Banach fixed-point theorem says such a map has exactly one picture it leaves unchanged, and repeating it from any start gets there. The encoder picked the recipes so that this one picture is the face.</p>
           <p><b>Why it's slow to watch.</b> Each step here only goes a quarter of the way: x ← 0.75·x + 0.25·W(x). That still shrinks distances by at least 5% per step (0.75 + 0.25 × 0.8 = 0.95), so it ends at the same face, just slowly enough to see.</p>
-          <p><b>Where's the face kept?</b> Only after the # in the link. Browsers never send that part to any server, so nobody but the people holding the link can see it.</p>
+          <p><b>Where's the face kept?</b> Only after the # in the link. Browsers never send that part to our server, so we never see your face. Whoever carries the link does: the chat app that sends it, and anywhere it is saved.</p>
         </details>
         <p><button id="makeOwn">Make your own link</button></p>
       </div>
     </div>
     <div id="openErr" class="card err" hidden>
       <p id="openErrText" style="margin-top:0;font-weight:600"></p>
-      <p class="note">Long links sometimes get cut off or split when they are sent. Ask for the link again (the short one works in every app), or paste the whole message here:</p>
+      <p class="note">Long links sometimes get cut off or split when they are sent. Ask for the link again (a shorter one is less likely to be cut), or paste the whole message here:</p>
       <div class="paste"><input id="paste" placeholder="Paste the link" aria-label="Paste the link"><button id="pasteGo" class="go">Open</button></div>
       <p><button id="makeOwn2">Make your own link</button></p>
     </div>
@@ -203,7 +221,7 @@ footer a { color: inherit; }
     <div class="paste"><input id="paste2" placeholder="Paste the link" aria-label="Paste a link"><button id="pasteGo2">Open</button></div>
   </details>
 </main>
-<input id="file" type="file" accept="image/*,.heic,.heif" hidden aria-hidden="true">
+<input id="file" type="file" accept="image/*" hidden aria-hidden="true">
 <input id="fileCam" type="file" accept="image/*" capture="user" hidden aria-hidden="true">
 <dialog id="cam">
   <video id="camVideo" autoplay playsinline muted></video>
@@ -211,18 +229,19 @@ footer a { color: inherit; }
 </dialog>
 <footer>
   <p>Nothing is uploaded and there are no analytics: the photo stays on your device and the face lives only in the link.</p>
-  <p>Sample photos: statue (Antinous, Delphi) by Jebulon, CC0; 1923 portrait by Edward S. Curtis, public domain; bulldog by Asmadeus, public domain; trulli house by Bernard Gagnon, CC0 — all via Wikimedia Commons.</p>
+  <p>Sample photos: statue (Antinous, Delphi) by Jebulon, CC0; 1923 portrait by Edward S. Curtis, public domain; bulldog by Asmadeus, public domain; trulli house by Bernard Gagnon, CC0 — all via Wikimedia Commons. Clip video made with mp4-muxer (MIT).</p>
 </footer>
 <script>
 // Versioned module URLs: bump VERSION on every deploy. Every module in MODULES loads as name.js?v=VERSION through
 // the import map, so a page never mixes files from two deploys. tools/release.mjs sets RELEASE = true in
 // dist/index.html: a release keeps every file under r/<VERSION>/, so relative imports stay inside one deploy by path.
-const VERSION = '2026-12-14.2';
+const VERSION = '2026-12-14.3';
 const RELEASE = false;
-const MODULES = ['app', 'codec', 'link', 'image', 'save', 'clip', 'gif'];
+const MODULES = ['app', 'codec', 'link', 'image', 'save', 'clip', 'gif', 'demo'];
 function oops(err) {
   console.error('becomeme:', err);
-  const s = document.getElementById('makeMsg'), text = String(err && (err.message || err));
+  // the message line of the screen being shown (a friend on a link never sees the make screen)
+  const s = document.getElementById(document.body.dataset.screen === 'open' ? 'openMsg' : 'makeMsg'), text = String(err && (err.message || err));
   if (!s || /ResizeObserver/.test(text)) return;
   s.classList.add('bad');
   s.textContent = /does not provide an export|import not found|binding name|dynamically imported module|Importing a module script failed|could not load/i.test(text)
