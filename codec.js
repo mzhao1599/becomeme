@@ -403,6 +403,9 @@ export function sharpen(dec2, x, iters = 12) {
   return big;
 }
 
+// The frame shown last: the same code decoded at 2× size from x, then deblocked. Display only (x is not changed).
+export const finalFrame = (dec2, x) => deblock(dec2, sharpen(dec2, x));
+
 // Display-only smoothing across range-block edges (H.264-style loop filter): a small step between two blocks is a
 // seam the code made, so it is filtered; a big step is a real edge in the face and is kept. Never fed back into the
 // morph state. x: planes decoded by dec (same size). Returns new planes.

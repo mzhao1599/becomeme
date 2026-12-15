@@ -9,7 +9,7 @@ export const BASE = `https://${SITE}/`;
 
 export const linkFor = code => BASE + '#' + code;
 
-const RUN = /[A-Za-z0-9\-_+/]+/y; // base64url, plus standard base64 ('+' '/') that some apps rewrite to
+const RUN = /[A-Za-z0-9\-_+/]+/y, GAP = /\s+/y; // base64url, plus standard base64 ('+' '/') that some apps rewrite to
 const MAX_JOINS = 300;             // a 4.8K link wrapped at 64 chars is 76 pieces; a failed try costs one CRC
 
 // The payload is a run of base64 characters after "becomeme…#". A wrapped link puts line breaks inside the run, and a
@@ -21,28 +21,25 @@ export function payloadFrom(text) {
   for (let k = 0; k < 3 && /%[0-9A-Fa-f]{2}/.test(s); k++) s = s.replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
   s = s.replace(/&#(\d+);|&#x([0-9a-f]+);|&amp;/gi, (m, d, x) => (d ? String.fromCharCode(+d) : x ? String.fromCharCode(parseInt(x, 16)) : '&'))
     .replace(/=\r?\n/g, '')                              // quoted-printable soft line breaks (email)
-    .replace(/[­​-‏⁠﻿\\]/g, '') // zero-width chars, markdown escapes
-    .replace(/—/g, '--');                            // "smart punctuation" turns -- into an em dash
+    .replace(/[\u00AD\u200B-\u200F\u2060\uFEFF\\]/g, '') // zero-width chars, markdown escapes
+    .replace(/\u2014/g, '--');                       // "smart punctuation" turns -- into an em dash
   const starts = [...s.matchAll(/becomeme\/?[^#\s]{0,300}#/gi)].map(m => m.index + m[0].length);
   if (!starts.length) { const h = s.indexOf('#'); starts.push(h >= 0 ? h + 1 : 0); }
   let fallback = '';
   for (const at of starts) {
-    const pieces = [];
-    for (let i = at; pieces.length < MAX_JOINS;) {
+    const tries = []; // the run, then the run joined with each next piece across a break
+    for (let i = at, acc = ''; tries.length < MAX_JOINS;) {
       RUN.lastIndex = i;
       const m = RUN.exec(s);
       if (!m) break;
-      pieces.push(m[0]);
-      i = RUN.lastIndex;
-      const gap = /^\s+/.exec(s.slice(i, i + 20));
-      if (!gap) break;
-      i += gap[0].length;
+      tries.push(acc += m[0]);
+      GAP.lastIndex = i = RUN.lastIndex;
+      if (!GAP.exec(s)) break;
+      i = GAP.lastIndex;
     }
-    if (!pieces.length) continue;
-    fallback ||= pieces[0];
-    for (let k = pieces.length; k > 0; k--) {
-      const code = pieces.slice(0, k).join('');
-      try { parse(code); return code; } catch {}
+    fallback ||= tries[0] || '';
+    for (let k = tries.length - 1; k >= 0; k--) {
+      try { parse(tries[k]); return tries[k]; } catch {}
     }
   }
   return fallback;

@@ -3,11 +3,11 @@
 //   open  (#<code>): the friend drops any photo and watches it iterate into the face stored in the link
 // Morph state stays as float YCbCr planes the whole time (never read back from 8-bit pixels), so every start
 // really converges to the one fixed point.
-import { Decoder, parse, rgbaToYcc, yccToRgba, sharpen, deblock, ALPHA, N, LinkError } from './codec.js';
+import { Decoder, parse, rgbaToYcc, finalFrame, ALPHA, N, LinkError } from './codec.js';
 import { payloadFrom, linkFor } from './link.js';
-import { loadPhoto, guessCrop, cropPixels, PhotoError } from './image.js';
+import { loadPhoto, guessCrop, cropPixels, planesToCanvas, PhotoError } from './image.js';
 import { saveFile } from './save.js';
-import { startDemo } from './demo.js';
+import { startDemo, reducedMotion } from './demo.js';
 
 const $ = id => document.getElementById(id);
 const FRAMES = 40; // morph steps shown; then one 2× decode of the same code for the final frame
@@ -16,7 +16,6 @@ const SAMPLES = { statue: sample('statue'), hupa: sample('hupa'), bulldog: sampl
 const fmt = n => n.toLocaleString('en-US');
 const say = (el, t, bad = false) => { el.textContent = t; el.classList.toggle('bad', bad); };
 const coarse = matchMedia('(pointer: coarse)').matches;
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const into = el => el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
 
 // ---------- routing ----------
@@ -209,14 +208,8 @@ function showRung(rung) {
     full: 'Sharp link: more detail, but about 4,700 characters: too long for Discord, and untested in most chat apps. Email is the safest place for it.',
   }[rung];
   const dec = new Decoder(code), fp = dec.fixedPoint(40);
-  putPlanes($('preview'), fp);
+  planesToCanvas(fp, $('preview'));
   $('copyMsg').textContent = '';
-}
-
-function putPlanes(canvas, x) {
-  const n = Math.round(Math.sqrt(x[0].length));
-  canvas.width = canvas.height = n;
-  canvas.getContext('2d').putImageData(new ImageData(yccToRgba(x), n, n), 0, 0);
 }
 
 $('selfie').onclick = takePhoto;
@@ -266,13 +259,12 @@ function openLink(code) {
   document.title = 'Someone turned themselves into a link · Become Me';
 }
 
-const toCanvas = x => { const c = document.createElement('canvas'); putPlanes(c, x); return c; };
 
 function startFrom(planes) {
   if (!M.dec) return;
-  const x = planes.map(p => Float64Array.from(p)), frames = [toCanvas(x)];
-  for (let i = 1; i <= FRAMES; i++) frames.push(toCanvas(M.dec.step(x, ALPHA)));
-  frames.push(toCanvas(deblock(M.dec2, sharpen(M.dec2, x)))); // display only: x stays the morph state
+  const x = planes.map(p => Float64Array.from(p)), frames = [planesToCanvas(x)];
+  for (let i = 1; i <= FRAMES; i++) frames.push(planesToCanvas(M.dec.step(x, ALPHA)));
+  frames.push(planesToCanvas(finalFrame(M.dec2, x)));
   M.frames = frames;
   $('dropHint').hidden = true; $('controls').hidden = false; $('after').hidden = false; $('clipOut').hidden = true;
   $('scrub').max = String(frames.length - 1);

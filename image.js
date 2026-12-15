@@ -1,5 +1,7 @@
 // Photo intake: any file the browser can decode → a canvas (≤ MAX px on the long side, EXIF orientation applied,
 // transparency flattened onto white), and a square crop of it → 128×128 RGBA, area-averaged.
+import { yccToRgba } from './codec.js';
+
 export const MAX = 1600;
 
 export class PhotoError extends Error {
@@ -37,6 +39,14 @@ async function decode(blob) {
     const img = new Image(); img.src = url; await img.decode();
     return img;
   } finally { URL.revokeObjectURL(url); }
+}
+
+// YCbCr planes → a canvas at the Y plane's size (a fresh one unless given)
+export function planesToCanvas(x, canvas = document.createElement('canvas')) {
+  const n = Math.round(Math.sqrt(x[0].length));
+  canvas.width = canvas.height = n;
+  canvas.getContext('2d').putImageData(new ImageData(yccToRgba(x), n, n), 0, 0);
+  return canvas;
 }
 
 // file: a File/Blob, or a URL string (samples)

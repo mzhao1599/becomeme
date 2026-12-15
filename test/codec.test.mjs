@@ -71,6 +71,12 @@ function start(kind, tgt, other) {
   return planes;
 }
 const rmse = (x, y) => { let m = 0, n = 0; for (let p = 0; p < x.length; p++) for (let i = 0; i < x[p].length; i++) { m += (x[p][i] - y[p][i]) ** 2; n++; } return Math.sqrt(m / n); };
+// first frame (≤ limit) where x is within RMSE 2 of the fixed point, and the RMSE seen at that frame (or at the limit)
+function converge(dec, fp, x, limit) {
+  let r = Infinity;
+  for (let f = 1; f <= limit; f++) { dec.step(x, ALPHA); r = rmse(x, fp); if (r < 2) return { hit: f, r }; }
+  return { hit: null, r };
+}
 const kinds = ['noise', 'solid', 'black', 'white', 'invert', 'checker', 'waves', 'photo'];
 const conv = { frames: [], worst: null, by_kind: {}, by_photo: {}, max_rmse_frame30: 0 };
 const decs = {};
@@ -80,13 +86,7 @@ for (let t = 0; t < 200; t++) {
   const dec = decs[name + rung] ||= new Decoder(codes[name][rung]);
   const fp = dec.fixedPoint(200);
   const x = start(kind, tgt, other);
-  let hit = null, r30 = 0;
-  for (let f = 1; f <= 80 && hit === null; f++) {
-    dec.step(x, ALPHA);
-    const r = rmse(x, fp);
-    if (r < 2) hit = f;
-    if (f <= 30) r30 = r;
-  }
+  const { hit, r: r30 } = converge(dec, fp, x, 30);
   conv.frames.push(hit ?? 999);
   (conv.by_kind[kind] ||= []).push(hit ?? 999); (conv.by_photo[name] ||= []).push(hit ?? 999); conv.max_rmse_frame30 = Math.max(conv.max_rmse_frame30, r30);
   if (!conv.worst || (hit ?? 999) > conv.worst.frame) conv.worst = { frame: hit ?? 999, name, rung, kind, rmse_frame30: +r30.toFixed(3) };
@@ -107,8 +107,7 @@ console.log('convergence', JSON.stringify(result.convergence));
     const dec = new Decoder(codes[name].tiny), fp = dec.fixedPoint(200);
     for (const kind of kinds) {
       const x = start(kind, targets[name], targets[names[(i + 5) % names.length]]);
-      let hit = null;
-      for (let f = 1; f <= 80 && hit === null; f++) { dec.step(x, ALPHA); if (rmse(x, fp) < 2) hit = f; }
+      const { hit } = converge(dec, fp, x, 40);
       worst = Math.max(worst, hit ?? 999); if ((hit ?? 999) > 30) over30++;
       check(hit !== null && hit <= 40, `tiny convergence ${name} ${kind}: frame ${hit}`);
     }
