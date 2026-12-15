@@ -8,7 +8,28 @@ export class PhotoError extends Error {
 
 const isHeic = f => /image\/hei[cf]/i.test(f?.type || '') || /\.hei[cf]$/i.test(f?.name || '');
 
+// The size as shown (EXIF orientation applied), from an <img> that is loaded but never drawn: browsers decode pixels
+// only to paint, so this reads the header, not a 48 MP bitmap.
+async function shownSize(blob) {
+  const url = URL.createObjectURL(blob), img = new Image();
+  try {
+    img.src = url;
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+    return [img.naturalWidth, img.naturalHeight];
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// Decode straight to ≤ MAX px where the browser can (createImageBitmap resize): a 24-48 MP phone photo decoded at
+// full size is 100-190 MB, enough for iOS to kill the tab.
 async function decode(blob) {
+  let w = 0, h = 0;
+  try { [w, h] = await shownSize(blob); } catch {}
+  const k = w && h ? MAX / Math.max(w, h) : 1;
+  if (k < 1) {
+    try {
+      return await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' });
+    } catch {}
+  }
   try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch {}
   // older engines: an <img> element (also applies EXIF orientation in current browsers)
   const url = URL.createObjectURL(blob);
