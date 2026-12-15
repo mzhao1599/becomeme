@@ -1,0 +1,20 @@
+{
+ "2026-12-14.4": {
+  "app.js": "da39b896e4d90bc43ad01f8a4e7a413af4b36abd980ba64305c7de39084f9e91",
+  "clip.js": "fe0ac4aec451babfcd50a6dae1dd7b927056372d96a6243b9f01c27ffbc16376",
+  "codec.js": "95c60c3799cc5d30375eb65c941fc9666afe0627e9d5dac869baa7163dc09d56",
+  "codec.worker.js": "47864848f9d0005240ef21daa5b7bfd777b3dccef53bd0ad7b1e20f48da9c41c",
+  "demo.js": "67436402638169ae9bb3231f5a6d6bf71006219afefaa80c3474e69199030bba",
+  "gif.js": "3ee617041405a91803081317df95c7d7fd2df00b4e3cb142a045625c1bb85ef8",
+  "image.js": "880ef6046fcc43873672c6a3488f4039a714eb37eb5ff297c95b54dcc67fa033",
+  "link.js": "2b035d7fa69073732303d2ddb49132600c24e9c36de0f16521910abd6d83f6d9",
+  "og.png": "0b6ab1d649b7d7caf12ea84b8a132f2d5d58bfacce61ccb3010d2aef62cff6fe",
+  "samples/bulldog.jpg": "87c55ac96ae33c66a5b1b665f9aecb7e35add6901555db6a6ffa0ee8098a06ff",
+  "samples/hupa.jpg": "ed827db18032b89837e4e08bac839a3b5aea1bf92e46e386b4bd611ae15b952a",
+  "samples/statue.jpg": "0e88c27912cc44ec6dc4ef7959adb82fcf1a1c68062fb7b3758dd0db3e127637",
+  "samples/trulli.jpg": "50cbd08bd5b1369663c6d7fb124150415798f652a7122087b51141d8d0adb80a",
+  "save.js": "b08a3a4b2508a5afbb403872eea84819772e3367f00b5c33670f26755dd1fb00",
+  "vendor/mp4-muxer.LICENSE.txt": "75c54aae7ef6ad652f684f9dd3b71e4dcef86ccebd88cf441ceed7f5eec037c5",
+  "vendor/mp4-muxer.js": "d2c4c782f180c86ed30b1f5d9487a34a0d370bf9b4535285734ea187d38f9bb5"
+ }
+}
