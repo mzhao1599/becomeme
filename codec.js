@@ -21,7 +21,7 @@ export const SHORT_BUDGET = 1870;
 export const ALPHA = 0.25; // morph step weight: x ← (1−ALPHA)·x + ALPHA·W(x)
 const SMAX = 0.8, S_BITS = 5, O_BITS = 7, ISO_BITS = 3;
 const S_STEP = 2 * SMAX / (2 ** S_BITS - 2), S_ZERO = (2 ** S_BITS - 2) / 2, S_COUNT = 2 ** S_BITS - 1; // 31 levels
-const OP_LO = -SMAX * 128, OP_HI = 255 + SMAX * 128, O_STEP = (OP_HI - OP_LO) / (2 ** O_BITS - 1);
+const OP_LO = -SMAX * 128, OP_HI = 255 + SMAX * 128, O_MAX = 2 ** O_BITS - 1, O_STEP = (OP_HI - OP_LO) / O_MAX;
 const sLevel = i => -SMAX + i * S_STEP;
 
 export class LinkError extends Error {
@@ -60,12 +60,12 @@ function isoPerms(R) {
 }
 
 function quantO(op) {
-  const q = Math.max(0, Math.min(2 ** O_BITS - 1, Math.round((op - OP_LO) / O_STEP)));
+  const q = Math.max(0, Math.min(O_MAX, Math.round((op - OP_LO) / O_STEP)));
   return [q, q * O_STEP + OP_LO];
 }
 
 // Best quantized (s, o', domain, iso, error) for every R×R range block of img (n×n).
-function searchLevel(img, n, R, dstep) {
+function searchLevel(img, n, R, dstep, tick) {
   const m = n / 2, P = pool2(img, n), [ndom, nd] = levelDoms(n, R, dstep), h = dstep / 2, q = R * R;
   const perms = isoPerms(R), ncand = ndom * 8;
   const Dv = new Float64Array(ncand * q), sd = new Float64Array(ncand), sdd = new Float64Array(ncand), tmp = new Float64Array(q);
@@ -81,17 +81,23 @@ function searchLevel(img, n, R, dstep) {
   const nr = n / R, cnt = nr * nr, rv = new Float64Array(q);
   const res = { s: new Int32Array(cnt), o: new Int32Array(cnt), dom: new Int32Array(cnt), iso: new Int32Array(cnt), err: new Float64Array(cnt), ndom };
   for (let r = 0; r < cnt; r++) {
+    if (tick && (r & 31) === 0) tick(r / cnt);
     const ry = Math.floor(r / nr) * R, rx = (r % nr) * R; let sr = 0, srr = 0;
     for (let i = 0; i < R; i++) for (let j = 0; j < R; j++) { const v = img[(ry + i) * n + rx + j]; rv[i * R + j] = v; sr += v; srr += v * v; }
     let bE = Infinity, bc = 0, bs = S_ZERO, bo = 0;
+    const vr = srr - sr * sr / q;
     for (let c = 0; c < ncand; c++) {
       const off = c * q; let srd = 0;
       for (let k = 0; k < q; k++) srd += rv[k] * Dv[off + k];
       const den = q * sdd[c] - sd[c] * sd[c];
       let s = den > 1e-9 ? (q * srd - sr * sd[c]) / den : 0;
       s = s < -SMAX ? -SMAX : s > SMAX ? SMAX : s;
+      // exact pruning: the best error over continuous s (|s| ≤ 0.8) and o is a lower bound of the quantized error
+      if (vr - 2 * s * (srd - sr * sd[c] / q) + s * s * den / q >= bE) continue;
       const si = Math.round((s + SMAX) / S_STEP), sq = sLevel(si);
-      const [oi, oqp] = quantO((sr - sq * sd[c]) / q + sq * 128), oq = oqp - sq * 128;
+      let oi = Math.round(((sr - sq * sd[c]) / q + sq * 128 - OP_LO) / O_STEP); // quantO, inlined (hot loop)
+      oi = oi < 0 ? 0 : oi > O_MAX ? O_MAX : oi;
+      const oq = oi * O_STEP + OP_LO - sq * 128;
       const E = srr + sq * sq * sdd[c] + q * oq * oq - 2 * sq * srd - 2 * oq * sr + 2 * sq * oq * sd[c];
       if (E < bE) { bE = E; bc = c; bs = si; bo = oi; }
     }
@@ -104,9 +110,9 @@ function searchLevel(img, n, R, dstep) {
 }
 
 class Plane {
-  constructor(img, n, sizes, dsteps, w, onLevel) {
+  constructor(img, n, sizes, dsteps, w, tick) {
     this.n = n; this.sizes = sizes; this.w = w;
-    this.lv = sizes.map((R, L) => { const r = searchLevel(img, n, R, dsteps[L]); onLevel?.(); return r; });
+    this.lv = sizes.map((R, L) => searchLevel(img, n, R, dsteps[L], tick && (f => tick(L, f))));
     this.dbits = this.lv.map(l => bitsFor(l.ndom));
   }
   leafBits(L, i) { return S_BITS + O_BITS + (this.lv[L].s[i] === S_ZERO ? 0 : this.dbits[L] + ISO_BITS); }
@@ -237,8 +243,15 @@ export function encode(ycc, budgets = [Infinity], onProgress) {
   const n = Math.round(Math.sqrt(ycc[0].length));
   if (n !== N) throw new Error(`encode: expected ${N}x${N}, got ${n}`);
   const specs = planeSpecs(n), W = [1, 0.5 * 16, 0.5 * 16]; // a chroma pixel covers 16 luma pixels; half weight
-  const steps = specs.reduce((a, s) => a + s[1].length, 0); let done = 0;
-  const planes = specs.map(([pn, sizes, ds], k) => new Plane(Float64Array.from(ycc[k]), pn, sizes, ds, W[k], () => onProgress?.(++done / steps)));
+  // progress: each level weighted by its search work (candidates × ranges × (pixels + per-candidate overhead))
+  const work = specs.map(([pn, sizes, ds]) => sizes.map((R, L) => levelDoms(pn, R, ds[L])[0] * 8 * (pn / R) ** 2 * (R * R + 24)));
+  const total = work.flat().reduce((a, b) => a + b, 0);
+  let before = 0;
+  const planes = specs.map(([pn, sizes, ds], k) => {
+    const base = before; before += work[k].reduce((a, b) => a + b, 0);
+    const tick = onProgress && ((L, f) => onProgress((base + work[k].slice(0, L).reduce((a, b) => a + b, 0) + f * work[k][L]) / total));
+    return new Plane(Float64Array.from(ycc[k]), pn, sizes, ds, W[k], tick);
+  });
   const order = splitOrder(planes);
   return budgets.map(budget => {
     let lo = 0, hi = order.length, best = null;

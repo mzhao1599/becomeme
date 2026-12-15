@@ -1,6 +1,8 @@
-# Hosting Tuneblock
+# Hosting Become Me
 
-Tuneblock is a static site with no server code and no uploads. `node tools/release.mjs` builds `dist/`. Upload `dist/` as is.
+Become Me is a static site with no server code, no uploads and no analytics. The face lives only in the link's
+#fragment, which browsers never send to the server. `node tools/release.mjs` builds `dist/`. Upload `dist/` as is.
+Address: https://maxzhao.us/becomeme/ (GitHub Pages, repo becomeme, branch gh-pages; `bash tools/deploy.sh`).
 
 ## Releases
 
@@ -9,6 +11,7 @@ Tuneblock is a static site with no server code and no uploads. `node tools/relea
 - `dist/index.html` is the only file that changes between releases. Every module of a release lives in
   `dist/r/<VERSION>/`, so a page opened on an older release keeps loading its own files.
 - Build on top of the last deployed `dist/` so older `r/<V>/` folders stay.
+- Links never expire: `codec.js` decodes every payload version it has ever shipped (`test/golden_v1.json`).
 
 ## Headers
 
@@ -21,10 +24,11 @@ Tuneblock is a static site with no server code and no uploads. `node tools/relea
 
 ## Outside requests
 
-Only three.js, from `cdn.jsdelivr.net` (pinned to 0.170.0, see the import map in `index.html`). If it can't load,
-the 3D view says so and everything else (search, preview, downloads) still works.
+Only one, and only when someone makes a share clip: mp4-muxer from `cdn.jsdelivr.net` (pinned 5.2.2). If it
+can't load, the clip falls back to MediaRecorder, then to a GIF.
 
 ## Local
 
-- dev: `python3 tools/serve.py 8780` (no-cache on code, the `?v=` import map)
-- release check: `node tools/release.mjs --out /tmp/tb-dist && python3 tools/serve.py 8781 /tmp/tb-dist --prod`
+- dev: `python3 tools/serve.py 8840` (no-cache on code, the `?v=` import map)
+- release check: `node tools/release.mjs --out /tmp/bm-dist && python3 tools/serve.py 8841 /tmp/bm-dist --prod`
+- tests: `python3 test/ref/fixtures.py` once (needs the rig photos), then `node test/codec.test.mjs`

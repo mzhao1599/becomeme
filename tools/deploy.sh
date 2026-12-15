@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Publish to GitHub Pages: https://maxzhao.us/tuneblock/ (repo mzhao1599/tuneblock, served from branch gh-pages).
+# Publish to GitHub Pages: https://maxzhao.us/becomeme/ (repo mzhao1599/becomeme, served from branch gh-pages).
 #   bash tools/deploy.sh          DRY_RUN=1 bash tools/deploy.sh  (build only, no commit, no push)
 # Builds the release on top of what gh-pages already holds (older r/<VERSION>/ folders stay, so open pages keep
 # loading their own files), records it in tools/releases.json, commits both branches, pushes. Refuses a dirty tree.
 set -euo pipefail
-REPO=tuneblock
-URL=https://mzhao1599.github.io/$REPO/
+REPO=becomeme
+URL=https://maxzhao.us/$REPO/
 die() { echo "deploy: $*" >&2; exit 1; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 [ -z "$(git status --porcelain)" ] || { git status --short >&2; die "uncommitted changes: commit or discard them first"; }
