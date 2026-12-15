@@ -217,7 +217,7 @@ footer a { color: inherit; }
 // Versioned module URLs: bump VERSION on every deploy. Every module in MODULES loads as name.js?v=VERSION through
 // the import map, so a page never mixes files from two deploys. tools/release.mjs sets RELEASE = true in
 // dist/index.html: a release keeps every file under r/<VERSION>/, so relative imports stay inside one deploy by path.
-const VERSION = '2026-12-14.1';
+const VERSION = '2026-12-14.2';
 const RELEASE = false;
 const MODULES = ['app', 'codec', 'link', 'image', 'save', 'clip', 'gif'];
 function oops(err) {
