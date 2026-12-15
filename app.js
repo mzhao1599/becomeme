@@ -37,7 +37,10 @@ async function webcam() {
   const dlg = $('cam'), video = $('camVideo');
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 1280 } }); }
-  catch { pickFile('user'); return null; } // no camera or no permission: the file picker (camera on phones)
+  catch { // no camera or no permission: say so, and offer the file picker (it may be ignored without a fresh tap)
+    say($(document.body.dataset.screen === 'open' ? 'openMsg' : 'makeMsg'), 'No camera here (or it is blocked). Choose a photo instead.', true);
+    pickFile('user'); return null;
+  }
   video.srcObject = stream; dlg.showModal();
   const shot = await new Promise(res => {
     $('camSnap').onclick = () => {
@@ -53,15 +56,14 @@ async function webcam() {
 }
 const takePhoto = async () => { if (coarse) pickFile('user'); else usePicked(await webcam()); };
 
-function dropZone(el, onFile) {
-  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); });
-  el.addEventListener('dragleave', () => el.classList.remove('over'));
-  el.addEventListener('drop', e => {
-    e.preventDefault(); el.classList.remove('over');
-    const f = [...(e.dataTransfer?.files || [])].find(f => /^image\//.test(f.type) || /\.hei[cf]$/i.test(f.name)) || e.dataTransfer?.files?.[0];
-    if (f) onFile(f);
-  });
-}
+// A photo dropped anywhere on the page is used (never let the browser open it in place of the page).
+addEventListener('dragover', e => { e.preventDefault(); $('stage').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('stage').classList.remove('over'); });
+addEventListener('drop', e => {
+  e.preventDefault(); $('stage').classList.remove('over');
+  const files = [...(e.dataTransfer?.files || [])];
+  usePicked(files.find(f => /^image\//.test(f.type) || /\.hei[cf]$/i.test(f.name)) || files[0]);
+});
 
 // ---------- make: crop ----------
 const crop = { img: null, x: 0, y: 0, size: 0 }; // crop square in image pixels
@@ -197,7 +199,6 @@ function putPlanes(canvas, x) {
 $('selfie').onclick = takePhoto;
 $('choose').onclick = () => pickFile();
 for (const b of document.querySelectorAll('[data-sample]')) b.onclick = () => usePhoto(SAMPLES[b.dataset.sample]);
-dropZone($('make'), usePhoto);
 $('makeGo').onclick = makeLink;
 for (const b of document.querySelectorAll('[data-rung]')) b.onclick = () => showRung(b.dataset.rung);
 $('copy').onclick = async () => {
@@ -297,7 +298,6 @@ $('oChoose').onclick = () => pickFile();
 $('oTake').onclick = takePhoto;
 $('oNoise').onclick = startFromNoise;
 $('oSample').onclick = () => startFromPhoto(SAMPLES.trulli);
-dropZone($('stage'), startFromPhoto);
 $('replay').onclick = () => M.frames.length && play();
 $('scrub').addEventListener('input', () => { cancelAnimationFrame(M.playing); view.dataset.state = 'done'; drawFrame(+$('scrub').value); });
 $('again').onclick = resetStage;
